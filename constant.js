@@ -1,2 +1,2 @@
-// Default database name when PGDATABASE / DATABASE_URL isn't set.
+// Default database name when MONGODB_URI / DB_NAME don't name one.
 export const databaseName = "resume_builder";

@@ -3,6 +3,7 @@ import generateToken from "../middlewares/generateToken.js";
 import {
   createUser,
   findUserByEmail,
+  isDuplicateKeyError,
   isPasswordCorrect,
   toUserJson,
 } from "../models/user.model.js";
@@ -33,7 +34,7 @@ const register = async (req, res) => {
     });
     return successResponse(res, toUserJson(user), "User registered successfully", 201);
   } catch (error) {
-    if (error.name === "SequelizeUniqueConstraintError") {
+    if (isDuplicateKeyError(error)) {
       // race with another signup using the same email
       return badRequest(res, "An account with this email already exists");
     }

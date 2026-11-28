@@ -1,13 +1,14 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { User } from "./index.js";
 
 const normalizeEmail = (email) => String(email).trim().toLowerCase();
 
-export const findUserByEmail = (email) =>
-  User.findOne({ where: { email: normalizeEmail(email) } });
+export const findUserByEmail = (email) => User.findOne({ email: normalizeEmail(email) });
 
+/** Returns null (not a CastError) for ids that aren't valid ObjectIds, e.g. old SQL tokens. */
 export const findUserById = (id) =>
-  User.findByPk(id, { attributes: { exclude: ["passwordHash"] } });
+  mongoose.isValidObjectId(id) ? User.findById(id).select("-passwordHash") : null;
 
 /** Creates a user with a hashed password. */
 export const createUser = async ({ name, email, password, profile = null }) =>
@@ -20,6 +21,9 @@ export const createUser = async ({ name, email, password, profile = null }) =>
 
 export const isPasswordCorrect = (password, passwordHash) =>
   bcrypt.compare(password, passwordHash);
+
+/** MongoDB duplicate-key error (e.g. two signups racing on the same email). */
+export const isDuplicateKeyError = (err) => err?.code === 11000;
 
 /** Shape returned to the client (keeps `_id` for older frontend code). */
 export const toUserJson = (u) =>

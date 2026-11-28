@@ -1,116 +1,91 @@
-import { DataTypes } from "sequelize";
-import { sequelize } from "../Db/index.js";
+import mongoose from "mongoose";
 
-const { BOOLEAN, INTEGER, STRING, TEXT, TINYINT } = DataTypes;
+const { Schema, model } = mongoose;
 
-const rating = {
-  type: TINYINT,
-  allowNull: false,
-  defaultValue: 0,
-  validate: { min: 0, max: 5 },
-};
+const rating = { type: Number, default: 0, min: 0, max: 5, validate: Number.isInteger };
+const text = (maxlength) => ({ type: String, default: null, maxlength });
 
-// sortOrder keeps list entries in the order the user entered them.
-const sortOrder = { type: INTEGER, allowNull: false, defaultValue: 0 };
+const userSchema = new Schema(
+  {
+    name: { type: String, required: true, maxlength: 120, trim: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      maxlength: 255,
+    },
+    passwordHash: { type: String, required: true },
+    profile: text(500),
+  },
+  { timestamps: true }
+);
 
-export const User = sequelize.define("User", {
-  name: { type: STRING(120), allowNull: false },
-  email: { type: STRING(255), allowNull: false, unique: true },
-  passwordHash: { type: STRING(255), allowNull: false },
-  profile: { type: STRING(500) },
+// Resume list sections are embedded arrays; array order = the order the user entered them.
+const experienceSchema = new Schema({
+  company: { type: String, required: true, maxlength: 200 },
+  position: text(200),
+  location: text(200),
+  startDate: text(50),
+  endDate: text(50),
+  description: String,
 });
 
-// One resume per user; personal details + summary live on this row.
-export const Resume = sequelize.define("Resume", {
-  userId: { type: INTEGER, allowNull: false, unique: true },
-  profileImage: { type: STRING(500) },
-  firstName: STRING(100),
-  lastName: STRING(100),
-  jobTitle: STRING(150),
-  address: STRING(255),
-  phone: STRING(40),
-  email: STRING(255),
-  summary: TEXT,
-  // Look of the generated CV
-  accentColor: STRING(9), // "#rrggbb"; null = the template's own colour
-  showPhoto: { type: BOOLEAN, allowNull: false, defaultValue: true },
+const educationSchema = new Schema({
+  university: { type: String, required: true, maxlength: 255 },
+  degree: text(150),
+  fieldOfStudy: text(150),
+  start: text(50),
+  end: text(50),
+  grade: text(50),
+  description: String,
 });
 
-/**
- * Columns added after the first release. sequelize.sync() only creates missing
- * tables, so add these to existing databases by hand (idempotent).
- */
-export const LATE_COLUMNS = [
-  [Resume, "accentColor", { type: STRING(9), allowNull: true }],
-  [Resume, "showPhoto", { type: BOOLEAN, allowNull: false, defaultValue: true }],
-];
+const skillSchema = new Schema({
+  name: { type: String, required: true, maxlength: 100 },
+  rating,
+});
 
-export const Experience = sequelize.define(
-  "Experience",
+const projectSchema = new Schema({
+  name: { type: String, required: true, maxlength: 200 },
+  title: text(200),
+  link: text(500),
+  description: String,
+});
+
+const languageSchema = new Schema({
+  name: { type: String, required: true, maxlength: 100 },
+  level: rating,
+});
+
+// One resume per user; personal details + summary live on this document.
+const resumeSchema = new Schema(
   {
-    sortOrder,
-    company: { type: STRING(200), allowNull: false },
-    position: STRING(200),
-    location: STRING(200),
-    startDate: STRING(50),
-    endDate: STRING(50),
-    description: TEXT,
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true },
+    profileImage: text(500),
+    firstName: text(100),
+    lastName: text(100),
+    jobTitle: text(150),
+    address: text(255),
+    phone: text(40),
+    email: text(255),
+    summary: String,
+    // Look of the generated CV
+    accentColor: text(9), // "#rrggbb"; null = the template's own colour
+    showPhoto: { type: Boolean, default: true },
+
+    experience: [experienceSchema],
+    education: [educationSchema],
+    skills: [skillSchema],
+    projects: [projectSchema],
+    languages: [languageSchema],
   },
-  { tableName: "resume_experiences", timestamps: false }
+  { timestamps: true }
 );
 
-export const Education = sequelize.define(
-  "Education",
-  {
-    sortOrder,
-    university: { type: STRING(255), allowNull: false },
-    degree: STRING(150),
-    fieldOfStudy: STRING(150),
-    start: STRING(50),
-    end: STRING(50),
-    grade: STRING(50),
-    description: TEXT,
-  },
-  { tableName: "resume_education", timestamps: false }
-);
+export const User = model("User", userSchema);
+export const Resume = model("Resume", resumeSchema);
 
-export const Skill = sequelize.define(
-  "Skill",
-  { sortOrder, name: { type: STRING(100), allowNull: false }, rating },
-  { tableName: "resume_skills", timestamps: false }
-);
-
-export const Project = sequelize.define(
-  "Project",
-  {
-    sortOrder,
-    name: { type: STRING(200), allowNull: false },
-    title: STRING(200),
-    link: STRING(500),
-    description: TEXT,
-  },
-  { tableName: "resume_projects", timestamps: false }
-);
-
-export const Language = sequelize.define(
-  "Language",
-  { sortOrder, name: { type: STRING(100), allowNull: false }, level: rating },
-  { tableName: "resume_languages", timestamps: false }
-);
-
-User.hasOne(Resume, { foreignKey: "userId", onDelete: "CASCADE" });
-Resume.belongsTo(User, { foreignKey: "userId" });
-
-// API section name -> model (used by the resume model helpers)
-export const SECTION_MODELS = {
-  experience: Experience,
-  education: Education,
-  skills: Skill,
-  projects: Project,
-  languages: Language,
-};
-
-for (const model of Object.values(SECTION_MODELS)) {
-  Resume.hasMany(model, { foreignKey: "resumeId", onDelete: "CASCADE" });
-  model.belongsTo(Resume, { foreignKey: "resumeId" });
-}
+// API section names (match the array fields on Resume)
+export const SECTIONS = ["experience", "education", "skills", "projects", "languages"];

@@ -1,83 +1,41 @@
-import { sequelize } from "../Db/index.js";
-import { Resume, SECTION_MODELS } from "./index.js";
+import { Resume, SECTIONS } from "./index.js";
 
-/** Returns the user's resume row, creating an empty one if needed. */
-const ensureResume = async (userId, transaction) => {
-  const [resume] = await Resume.findOrCreate({
-    where: { userId },
-    defaults: { userId },
-    transaction,
-  });
-  return resume;
-};
+/**
+ * Set fields on the user's resume, creating it if needed.
+ * A single-document update is atomic in MongoDB, so no transaction is needed.
+ */
+const setOnResume = (userId, fields) =>
+  Resume.updateOne(
+    { user: userId },
+    { $set: fields, $setOnInsert: { user: userId } },
+    { upsert: true, runValidators: true }
+  );
 
 export const upsertPersonal = (userId, personal, profileImage) =>
-  sequelize.transaction(async (transaction) => {
-    const resume = await ensureResume(userId, transaction);
-    await resume.update(
-      { ...personal, ...(profileImage ? { profileImage } : {}) },
-      { transaction }
-    );
-  });
+  setOnResume(userId, { ...personal, ...(profileImage ? { profileImage } : {}) });
 
-export const updateSummary = (userId, summary) =>
-  sequelize.transaction(async (transaction) => {
-    const resume = await ensureResume(userId, transaction);
-    await resume.update({ summary }, { transaction });
-  });
+export const updateSummary = (userId, summary) => setOnResume(userId, { summary });
 
-/** Replace every row of a list section (experience, education, ...) atomically. */
+/** Replace every entry of a list section (experience, education, ...) atomically. */
 export const replaceSection = (userId, sectionKey, items) => {
-  const Model = SECTION_MODELS[sectionKey];
-  return sequelize.transaction(async (transaction) => {
-    const resume = await ensureResume(userId, transaction);
-    await Model.destroy({ where: { resumeId: resume.id }, transaction });
-    if (items.length) {
-      await Model.bulkCreate(
-        items.map((item, i) => ({ ...item, resumeId: resume.id, sortOrder: i })),
-        { transaction, validate: true }
-      );
-    }
-  });
+  if (!SECTIONS.includes(sectionKey)) throw new Error(`Unknown section "${sectionKey}"`);
+  return setOnResume(userId, { [sectionKey]: items });
 };
 
-/** Update fields on the user's resume row (creating it if needed). */
-export const updateResumeFields = (userId, fields) =>
-  sequelize.transaction(async (transaction) => {
-    const resume = await ensureResume(userId, transaction);
-    await resume.update(fields, { transaction });
-  });
-
-const toItem = (row) => {
-  // eslint-disable-next-line no-unused-vars
-  const { id, resumeId, sortOrder, ...rest } = row.get({ plain: true });
-  return { _id: id, ...rest };
-};
+/** Update fields on the user's resume (creating it if needed). */
+export const updateResumeFields = (userId, fields) => setOnResume(userId, fields);
 
 /**
  * Full resume in the JSON shape the frontend expects,
  * or null if the user hasn't started one.
  */
 export const getResumeByUser = async (userId) => {
-  const r = await Resume.findOne({ where: { userId } });
+  const r = await Resume.findOne({ user: userId }).lean();
   if (!r) return null;
 
-  const sections = await Promise.all(
-    Object.entries(SECTION_MODELS).map(async ([key, Model]) => {
-      const rows = await Model.findAll({
-        where: { resumeId: r.id },
-        order: [
-          ["sortOrder", "ASC"],
-          ["id", "ASC"],
-        ],
-      });
-      return [key, rows.map(toItem)];
-    })
-  );
-
   return {
-    _id: r.id,
-    user: r.userId,
+    _id: r._id,
+    user: r.user,
     profileImage: r.profileImage || "",
     appearance: {
       accentColor: r.accentColor || "",
@@ -92,7 +50,7 @@ export const getResumeByUser = async (userId) => {
       email: r.email || "",
     },
     summary: r.summary || "",
-    ...Object.fromEntries(sections),
+    ...Object.fromEntries(SECTIONS.map((key) => [key, r[key] || []])),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
