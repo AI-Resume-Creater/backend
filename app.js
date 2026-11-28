@@ -27,6 +27,9 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(express.static("public"));
 app.use(cookieParser());
 
+app.get("/", (req, res) =>
+  res.json({ success: true, message: "Resume Builder API is running", api: "/api/v1" })
+);
 app.get("/api/v1/health", (req, res) => res.json({ success: true, status: "ok" }));
 app.use("/api/v1/user", user);
 app.use("/api/v1/resume", resume);

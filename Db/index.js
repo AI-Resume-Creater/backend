@@ -8,6 +8,14 @@ import { databaseName } from "../constant.js";
  * If the URI has no database name, DB_NAME (default "resume_builder") is used.
  */
 const connectDb = async () => {
+  // Hosts like Render have no local MongoDB, so require an explicit URI there.
+  const isHosted = process.env.RENDER || process.env.NODE_ENV === "production";
+  if (!process.env.MONGODB_URI && isHosted) {
+    throw new Error(
+      "MONGODB_URI is not set. Add it in your host's environment variables " +
+        "(e.g. a MongoDB Atlas mongodb+srv://... connection string)."
+    );
+  }
   const uri = process.env.MONGODB_URI || `mongodb://127.0.0.1:27017/${databaseName}`;
 
   mongoose.set("strictQuery", true);
