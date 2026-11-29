@@ -17,5 +17,17 @@ connectDb()
   })
   .catch((err) => {
     console.error("Database connection failed:", err.message);
+    if (/bad auth|authentication failed/i.test(err.message)) {
+      console.error(
+        "→ The username/password in MONGODB_URI doesn't match your Atlas database user.\n" +
+          "  Fix: Atlas → Database Access → Edit user → Edit Password, then put the new\n" +
+          "  password in MONGODB_URI (URL-encode special characters like @ : / # %)."
+      );
+    } else if (/ECONNREFUSED|ENOTFOUND|querySrv|timed out/i.test(err.message)) {
+      console.error(
+        "→ Can't reach MongoDB. Check MONGODB_URI and, for Atlas, that Network Access\n" +
+          "  allows your IP (or 0.0.0.0/0)."
+      );
+    }
     process.exit(1);
   });

@@ -27,6 +27,7 @@ const getClient = () => {
   if (!apiKey) {
     const err = new Error("AI is not configured on the server (GEMINI_API_KEY is missing).");
     err.status = 503;
+    err.expose = true; // our own message: safe to show the user
     throw err;
   }
   // JSON mode and the "-latest" aliases are only on v1beta.
@@ -89,6 +90,7 @@ export const generateJson = async ({ prompt, file, temperature = 0.7 }) => {
       } catch {
         const err = new Error("AI returned an unexpected format. Please try again.");
         err.status = 502;
+        err.expose = true;
         throw err;
       }
     } catch (error) {
@@ -102,8 +104,9 @@ export const generateJson = async ({ prompt, file, temperature = 0.7 }) => {
   }
 
   console.error("[ai] generation failed:", lastError?.message);
+  // Only our own messages are shown as-is; Google's raw error JSON is replaced.
   const err = new Error(
-    lastError?.status === 502 || lastError?.status === 503
+    lastError?.expose
       ? lastError.message
       : "The AI service is busy right now. Please try again in a moment."
   );

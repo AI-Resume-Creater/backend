@@ -1,5 +1,29 @@
+import dns from "node:dns";
 import mongoose from "mongoose";
 import { databaseName } from "../constant.js";
+
+/**
+ * mongodb+srv:// URIs need a DNS SRV lookup. Some routers/ISPs (common on Windows)
+ * refuse SRV queries, so if the system resolver fails, retry with public DNS.
+ * Override the fallback with DNS_SERVERS=8.8.8.8,1.1.1.1 in .env.
+ */
+const ensureSrvResolvable = async (uri) => {
+  if (!uri.startsWith("mongodb+srv://")) return;
+  const host = new URL(uri).hostname;
+  try {
+    await dns.promises.resolveSrv(`_mongodb._tcp.${host}`);
+  } catch {
+    const servers = (process.env.DNS_SERVERS || "1.1.1.1,8.8.8.8")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    dns.setServers(servers);
+    // dns.setServers(["1.1.1.1", "8.8.8.8"]);
+    console.log(
+      `System DNS can't resolve MongoDB SRV record; using ${servers.join(", ")}`,
+    );
+  }
+};
 
 /*
  * MongoDB connection via Mongoose. Configure in .env:
@@ -13,11 +37,13 @@ const connectDb = async () => {
   if (!process.env.MONGODB_URI && isHosted) {
     throw new Error(
       "MONGODB_URI is not set. Add it in your host's environment variables " +
-        "(e.g. a MongoDB Atlas mongodb+srv://... connection string)."
+        "(e.g. a MongoDB Atlas mongodb+srv://... connection string).",
     );
   }
-  const uri = process.env.MONGODB_URI || `mongodb://127.0.0.1:27017/${databaseName}`;
+  const uri =
+    process.env.MONGODB_URI || `mongodb://127.0.0.1:27017/${databaseName}`;
 
+  await ensureSrvResolvable(uri);
   mongoose.set("strictQuery", true);
   if (process.env.DB_LOGGING === "true") mongoose.set("debug", true);
 
@@ -31,7 +57,7 @@ const connectDb = async () => {
   await Promise.all([User.init(), Resume.init()]);
 
   console.log(
-    `MongoDB connected (${conn.connection.host}:${conn.connection.port}/${conn.connection.name})`
+    `MongoDB connected (${conn.connection.host}:${conn.connection.port}/${conn.connection.name})`,
   );
 };
 
