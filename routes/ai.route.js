@@ -1,14 +1,15 @@
 import { Router } from "express";
 import multer from "multer";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
-import { aiRateLimit } from "../middlewares/aiRateLimit.middleware.js";
 import {
   analyseData,
   analysePdf,
   experience,
   fix,
+  keywords,
   project,
   summary,
+  usage,
 } from "../controlers/ai.controler.js";
 
 // CVs are read straight from memory and forwarded to Gemini; nothing touches disk.
@@ -23,9 +24,13 @@ const pdfUpload = multer({
 
 const router = Router();
 
-router.use(verifyJWT, aiRateLimit);
+// Each generation uses one of the user's daily AI requests (see services/ai/quota.js).
+router.use(verifyJWT);
+
+router.get("/usage", usage);
 
 router.post("/summary", summary);
+router.post("/keywords", keywords);
 router.post("/experience", experience);
 router.post("/project", project);
 router.post("/cv/analyse-pdf", pdfUpload.single("cv"), analysePdf);

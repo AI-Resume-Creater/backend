@@ -53,8 +53,8 @@ const connectDb = async () => {
   });
 
   // Register models and build their indexes (e.g. unique email) before serving.
-  const { User, Resume } = await import("../models/index.js");
-  await Promise.all([User.init(), Resume.init()]);
+  const { User, Resume, AiUsage } = await import("../models/index.js");
+  await Promise.all([User.init(), Resume.init(), AiUsage.init()]);
 
   console.log(
     `MongoDB connected (${conn.connection.host}:${conn.connection.port}/${conn.connection.name})`,

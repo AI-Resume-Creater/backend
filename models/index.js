@@ -84,8 +84,18 @@ const resumeSchema = new Schema(
   { timestamps: true }
 );
 
+// AI generations used per user per day (see services/ai/quota.js).
+const aiUsageSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  day: { type: String, required: true }, // "YYYY-MM-DD" in the quota time zone
+  count: { type: Number, default: 0, min: 0 },
+  expireAt: { type: Date, expires: 0 }, // TTL: MongoDB removes old days automatically
+});
+aiUsageSchema.index({ user: 1, day: 1 }, { unique: true });
+
 export const User = model("User", userSchema);
 export const Resume = model("Resume", resumeSchema);
+export const AiUsage = model("AiUsage", aiUsageSchema);
 
 // API section names (match the array fields on Resume)
 export const SECTIONS = ["experience", "education", "skills", "projects", "languages"];
